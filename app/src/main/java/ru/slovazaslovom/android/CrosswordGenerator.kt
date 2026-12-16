@@ -19,10 +19,10 @@ data class CrosswordLayout(
 object CrosswordGenerator {
     private const val SIZE = 17
 
-    fun generate(source: List<Puzzle>): CrosswordLayout {
+    fun generate(source: List<Puzzle>, anchorId: Int? = null): CrosswordLayout {
         val words = source.distinctBy { it.id }
             .filter { it.answer.length in 2..14 }
-            .sortedByDescending { it.answer.length }
+            .sortedWith(compareByDescending<Puzzle> { it.id == anchorId }.thenByDescending { it.answer.length })
             .take(9)
         if (words.isEmpty()) return CrosswordLayout(emptyList(), emptyMap(), 0, 0, 1, 1)
 
