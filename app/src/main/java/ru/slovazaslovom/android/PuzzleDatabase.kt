@@ -14,7 +14,7 @@ data class Puzzle(
 )
 
 class PuzzleDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "slovo_za_slovom.db", null, 2) {
+    SQLiteOpenHelper(context.applicationContext, "slovo_za_slovom.db", null, 3) {
 
     private val appContext = context.applicationContext
 
@@ -34,7 +34,7 @@ class PuzzleDatabase(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // Insert newly shipped content without deleting existing puzzles or player progress.
-        if (oldVersion < 2) seed(db)
+        if (oldVersion < 3) seed(db)
     }
 
     private fun seed(db: SQLiteDatabase) {
@@ -51,7 +51,8 @@ class PuzzleDatabase(context: Context) :
                     put("hint", item.getString("hint")); put("theme", item.getString("theme"))
                     put("difficulty", item.getString("difficulty"))
                 }
-                db.insertWithOnConflict("puzzles", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+                val updated = db.update("puzzles", values, "id=?", arrayOf(item.getInt("id").toString()))
+                if (updated == 0) db.insertOrThrow("puzzles", null, values)
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
