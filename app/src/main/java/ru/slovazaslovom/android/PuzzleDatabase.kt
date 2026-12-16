@@ -14,7 +14,7 @@ data class Puzzle(
 )
 
 class PuzzleDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "slovo_za_slovom.db", null, 3) {
+    SQLiteOpenHelper(context.applicationContext, "slovo_za_slovom.db", null, 4) {
 
     private val appContext = context.applicationContext
 
@@ -33,8 +33,8 @@ class PuzzleDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Insert newly shipped content without deleting existing puzzles or player progress.
         if (oldVersion < 3) seed(db)
+        if (oldVersion < 4) db.delete("puzzles", "mode=?", arrayOf("SCANWORD"))
     }
 
     private fun seed(db: SQLiteDatabase) {
@@ -44,8 +44,9 @@ class PuzzleDatabase(context: Context) :
         try {
             for (i in 0 until items.length()) {
                 val item = items.getJSONObject(i)
+                if (item.getString("mode") != "CROSSWORD") continue
                 val values = ContentValues().apply {
-                    put("id", item.getInt("id")); put("mode", item.getString("mode"))
+                    put("id", item.getInt("id")); put("mode", "CROSSWORD")
                     put("category", item.getString("category")); put("title", item.getString("title"))
                     put("clue", item.getString("clue")); put("answer", normalize(item.getString("answer")))
                     put("hint", item.getString("hint")); put("theme", item.getString("theme"))
@@ -62,8 +63,8 @@ class PuzzleDatabase(context: Context) :
         val result = mutableListOf<Puzzle>()
         val sql = """SELECT p.*, COALESCE(pr.solved,0), COALESCE(pr.hint_used,0)
             FROM puzzles p LEFT JOIN progress pr ON pr.puzzle_id=p.id
-            WHERE p.mode=? ORDER BY p.id"""
-        readableDatabase.rawQuery(sql, arrayOf(mode)).use { c ->
+            WHERE p.mode='CROSSWORD' ORDER BY p.id"""
+        readableDatabase.rawQuery(sql, null).use { c ->
             while (c.moveToNext()) result += Puzzle(
                 c.getInt(0), c.getString(1), c.getString(2), c.getString(3),
                 c.getString(4), c.getString(5), c.getString(6), c.getString(7),
@@ -105,8 +106,8 @@ class PuzzleDatabase(context: Context) :
         })
     }
 
-    fun solvedCount(): Int = scalar("SELECT COUNT(*) FROM progress WHERE solved=1")
-    fun totalCount(): Int = scalar("SELECT COUNT(*) FROM puzzles")
+    fun solvedCount(): Int = scalar("SELECT COUNT(*) FROM progress pr INNER JOIN puzzles p ON p.id=pr.puzzle_id WHERE pr.solved=1 AND p.mode='CROSSWORD'")
+    fun totalCount(): Int = scalar("SELECT COUNT(*) FROM puzzles WHERE mode='CROSSWORD'")
 
     private fun scalar(sql: String): Int =
         readableDatabase.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
