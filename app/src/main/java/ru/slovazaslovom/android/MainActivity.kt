@@ -80,8 +80,7 @@ private fun WordGameApp(database: PuzzleDatabase) {
     val puzzle = puzzles.getOrNull(position.coerceIn(0, (puzzles.size - 1).coerceAtLeast(0)))
     val solved = database.solvedCount()
     val total = database.totalCount()
-    val categoryWords = remember(puzzles, puzzle?.category) { puzzles.filter { it.category == puzzle?.category } }
-    val crosswordLayout = remember(categoryWords, refresh) { CrosswordGenerator.generate(categoryWords) }
+    val crosswordLayout = remember(puzzles, puzzle?.id, refresh) { CrosswordGenerator.generate(puzzles, puzzle?.id) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
@@ -134,7 +133,7 @@ private fun WordGameApp(database: PuzzleDatabase) {
                         CrosswordBoardView(crosswordLayout, crosswordLayout.words.filter { it.puzzle.solved }.map { it.puzzle.id }.toSet())
                         Text("Слова пересекаются по общим буквам", color = Ink.copy(alpha = .55f), fontSize = 11.sp)
                     } else {
-                        ScanwordAnswerGrid(puzzle.answer.length)
+                        ScanwordAnswerGrid(puzzle.answer, puzzle.solved)
                     }
                     Spacer(Modifier.height(18.dp))
                     Text(puzzle.clue, color = Ink, fontSize = 16.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
@@ -242,7 +241,8 @@ private fun CrosswordBoardView(layout: CrosswordLayout, solvedIds: Set<Int>) {
 }
 
 @Composable
-private fun ScanwordAnswerGrid(length: Int) {
+private fun ScanwordAnswerGrid(answer: String, solved: Boolean) {
+    val length = answer.length
     Row(
         modifier = Modifier.fillMaxWidth().background(Lilac, RoundedCornerShape(12.dp)).padding(10.dp),
         horizontalArrangement = Arrangement.Center
@@ -252,7 +252,7 @@ private fun ScanwordAnswerGrid(length: Int) {
                 modifier = Modifier.size(25.dp).padding(1.dp).background(Color.White, RoundedCornerShape(3.dp))
                     .border(1.dp, Color(0xFFD8D3E8), RoundedCornerShape(3.dp)),
                 contentAlignment = Alignment.Center
-            ) { Text(" ", color = Ink) }
+            ) { if (solved && it < answer.length) Text(answer[it].toString(), color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
         }
     }
 }
