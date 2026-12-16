@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -133,7 +134,7 @@ private fun WordGameApp(database: PuzzleDatabase) {
                         CrosswordBoardView(crosswordLayout, crosswordLayout.words.filter { it.puzzle.solved }.map { it.puzzle.id }.toSet())
                         Text("Слова пересекаются по общим буквам", color = Ink.copy(alpha = .55f), fontSize = 11.sp)
                     } else {
-                        ScanwordAnswerGrid(puzzle.answer, puzzle.solved)
+                        ScanwordBoardView(puzzle.clue, puzzle.answer, puzzle.solved)
                     }
                     Spacer(Modifier.height(18.dp))
                     Text(puzzle.clue, color = Ink, fontSize = 16.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
@@ -241,18 +242,28 @@ private fun CrosswordBoardView(layout: CrosswordLayout, solvedIds: Set<Int>) {
 }
 
 @Composable
-private fun ScanwordAnswerGrid(answer: String, solved: Boolean) {
-    val length = answer.length
+private fun ScanwordBoardView(clue: String, answer: String, solved: Boolean) {
     Row(
-        modifier = Modifier.fillMaxWidth().background(Lilac, RoundedCornerShape(12.dp)).padding(10.dp),
-        horizontalArrangement = Arrangement.Center
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .background(Color(0xFFF3F1F9), RoundedCornerShape(12.dp)).padding(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        repeat(length.coerceAtMost(12)) {
+        Box(
+            modifier = Modifier.size(width = 126.dp, height = 48.dp)
+                .background(Lilac, RoundedCornerShape(6.dp)).padding(5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("➜  $clue", color = Purple, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, textAlign = TextAlign.Center)
+        }
+        answer.forEachIndexed { index, letter ->
             Box(
-                modifier = Modifier.size(25.dp).padding(1.dp).background(Color.White, RoundedCornerShape(3.dp))
+                modifier = Modifier.size(22.dp).background(Color.White, RoundedCornerShape(3.dp))
                     .border(1.dp, Color(0xFFD8D3E8), RoundedCornerShape(3.dp)),
                 contentAlignment = Alignment.Center
-            ) { if (solved && it < answer.length) Text(answer[it].toString(), color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+            ) {
+                if (solved) Text(letter.toString(), color = Ink, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
         }
     }
 }
