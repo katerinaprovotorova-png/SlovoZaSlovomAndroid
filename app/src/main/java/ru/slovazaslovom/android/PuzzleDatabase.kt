@@ -1,0 +1,99 @@
+package ru.slovazaslovom.android
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONObject
+import java.util.Locale
+
+data class Puzzle(
+    val id: Int, val mode: String, val category: String, val title: String,
+    val clue: String, val answer: String, val hint: String, val theme: String,
+    val difficulty: String, val solved: Boolean = false, val hintUsed: Boolean = false
+)
+
+class PuzzleDatabase(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, "slovo_za_slovom.db", null, 1) {
+
+    private val appContext = context.applicationContext
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE puzzles (
+            id INTEGER PRIMARY KEY, mode TEXT NOT NULL, category TEXT NOT NULL,
+            title TEXT NOT NULL, clue TEXT NOT NULL, answer TEXT NOT NULL,
+            hint TEXT NOT NULL, theme TEXT NOT NULL, difficulty TEXT NOT NULL
+        )""")
+        db.execSQL("""CREATE TABLE progress (
+            puzzle_id INTEGER PRIMARY KEY REFERENCES puzzles(id) ON DELETE CASCADE,
+            solved INTEGER NOT NULL DEFAULT 0, hint_used INTEGER NOT NULL DEFAULT 0,
+            attempts INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0
+        )""")
+        seed(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Add versioned migrations here; never drop player progress.
+    }
+
+    private fun seed(db: SQLiteDatabase) {
+        val source = appContext.assets.open("puzzles.json").bufferedReader().use { it.readText() }
+        val items = JSONObject(source).getJSONArray("puzzles")
+        db.beginTransaction()
+        try {
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                val values = ContentValues().apply {
+                    put("id", item.getInt("id")); put("mode", item.getString("mode"))
+                    put("category", item.getString("category")); put("title", item.getString("title"))
+                    put("clue", item.getString("clue")); put("answer", normalize(item.getString("answer")))
+                    put("hint", item.getString("hint")); put("theme", item.getString("theme"))
+                    put("difficulty", item.getString("difficulty"))
+                }
+                db.insertWithOnConflict("puzzles", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun getPuzzles(mode: String): List<Puzzle> {
+        val result = mutableListOf<Puzzle>()
+        val sql = """SELECT p.*, COALESCE(pr.solved,0), COALESCE(pr.hint_used,0)
+            FROM puzzles p LEFT JOIN progress pr ON pr.puzzle_id=p.id
+            WHERE p.mode=? ORDER BY p.id"""
+        readableDatabase.rawQuery(sql, arrayOf(mode)).use { c ->
+            while (c.moveToNext()) result += Puzzle(
+                c.getInt(0), c.getString(1), c.getString(2), c.getString(3),
+                c.getString(4), c.getString(5), c.getString(6), c.getString(7),
+                c.getString(8), c.getInt(9)==1, c.getInt(10)==1
+            )
+        }
+        return result
+    }
+
+    fun recordAttempt(id: Int, correct: Boolean) {
+        writableDatabase.execSQL("""INSERT INTO progress(puzzle_id,solved,attempts,updated_at)
+            VALUES(?,?,1,?) ON CONFLICT(puzzle_id) DO UPDATE SET
+            solved=MAX(progress.solved,excluded.solved),
+            attempts=progress.attempts+1, updated_at=excluded.updated_at""",
+            arrayOf(id, if (correct) 1 else 0, System.currentTimeMillis()))
+    }
+
+    fun markHintUsed(id: Int) {
+        writableDatabase.execSQL("""INSERT INTO progress(puzzle_id,hint_used,updated_at)
+            VALUES(?,1,?) ON CONFLICT(puzzle_id) DO UPDATE SET
+            hint_used=1, updated_at=excluded.updated_at""",
+            arrayOf(id, System.currentTimeMillis()))
+    }
+
+    fun solvedCount(): Int = scalar("SELECT COUNT(*) FROM progress WHERE solved=1")
+    fun totalCount(): Int = scalar("SELECT COUNT(*) FROM puzzles")
+
+    private fun scalar(sql: String): Int =
+        readableDatabase.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    companion object {
+        fun normalize(value: String): String =
+            value.trim().uppercase(Locale("ru")).replace("Ё","Е").replace(" ","").replace("-","")
+    }
+}
