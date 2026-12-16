@@ -8,32 +8,26 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,149 +36,218 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Ink = Color(0xFF25243A)
-private val Purple = Color(0xFF7161C5)
-private val Lilac = Color(0xFFF0EDFF)
-private val Paper = Color(0xFFF8F7FC)
-private val Green = Color(0xFF3A9B78)
+private val Ink = Color(0xFF202638)
+private val Accent = Color(0xFF3867D6)
+private val Selected = Color(0xFFFFE08A)
+private val SelectedWord = Color(0xFFDCE8FF)
+private val Solved = Color(0xFFD8F1E4)
+private val Paper = Color(0xFFF4F6FA)
+private val CellBorder = Color(0xFF9BA8BC)
+private val KeyboardKey = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = PuzzleDatabase(this)
-        database.writableDatabase // Create and seed the local database on first launch.
+        database.writableDatabase
         setContent {
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
-                    WordGameApp(database)
+                Surface(Modifier.fillMaxSize(), color = Paper) {
+                    CrosswordGame(database)
                 }
             }
         }
     }
 }
 
-private enum class GameMode { CROSSWORD, SCANWORD }
-
 @Composable
-private fun WordGameApp(database: PuzzleDatabase) {
-    var mode by remember { mutableStateOf(GameMode.CROSSWORD) }
-    var answer by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("Выберите задание и впишите ответ") }
-    var hintVisible by remember { mutableStateOf(false) }
+private fun CrosswordGame(database: PuzzleDatabase) {
     var position by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
+    var hintVisible by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Коснитесь клетки, чтобы выбрать слово") }
 
-    val puzzles = remember(mode, refresh) { database.getPuzzles(mode.name) }
-    val puzzle = puzzles.getOrNull(position.coerceIn(0, (puzzles.size - 1).coerceAtLeast(0)))
-    val solved = database.solvedCount()
-    val total = database.totalCount()
-    val crosswordLayout = remember(puzzles, puzzle?.id, refresh) { CrosswordGenerator.generate(puzzles, puzzle?.id) }
+    val puzzles = remember(refresh) { database.getPuzzles("CROSSWORD") }
+    val safePosition = position.coerceIn(0, (puzzles.size - 1).coerceAtLeast(0))
+    val layout = remember(puzzles, safePosition, refresh) {
+        CrosswordGenerator.generate(puzzles, puzzles.getOrNull(safePosition)?.id)
+    }
+    var selectedIndex by remember(layout, refresh) { mutableIntStateOf(0) }
+    var cursorIndex by remember(layout, refresh) { mutableIntStateOf(0) }
+    val entered = remember(layout) { mutableStateMapOf<Pair<Int, Int>, Char>() }
+    val selected = layout.words.getOrNull(selectedIndex.coerceIn(0, (layout.words.size - 1).coerceAtLeast(0)))
+    val solvedCount = database.solvedCount()
+    val totalCount = database.totalCount()
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
+        Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("СЛОВО ЗА СЛОВОМ", color = Purple, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text("Играй. Думай. Угадывай.", color = Ink.copy(alpha = .65f), fontSize = 13.sp)
-            }
-            Box(Modifier.size(44.dp).background(Lilac, CircleShape), contentAlignment = Alignment.Center) {
-                Text("✦", color = Purple, fontSize = 25.sp)
-            }
-        }
-
-        Spacer(Modifier.height(22.dp))
-        Text("Во что сыграем?", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(14.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFFECE9F7), RoundedCornerShape(18.dp)).padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Modifier.fillMaxWidth().height(42.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            ModeButton("Кроссворд", mode == GameMode.CROSSWORD, Modifier.weight(1f)) {
-                mode = GameMode.CROSSWORD; position = 0; answer = ""; message = "Выберите задание и впишите ответ"; hintVisible = false
+            Column {
+                Text("СЛОВО ЗА СЛОВОМ", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                Text("Классические кроссворды", color = Ink.copy(alpha = .65f), fontSize = 11.sp)
             }
-            ModeButton("Сканворд", mode == GameMode.SCANWORD, Modifier.weight(1f)) {
-                mode = GameMode.SCANWORD; position = 0; answer = ""; message = "Подсказка находится рядом с ответом"; hintVisible = false
-            }
+            Text("Решено $solvedCount / $totalCount", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
 
-        Spacer(Modifier.height(12.dp))
-        Text("Решено: $solved из $total заданий", color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Кроссворд ${safePosition + 1}", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(selected?.puzzle?.difficultyLabel() ?: "", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
 
-        if (puzzle != null) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-            ) {
-                Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (mode == GameMode.CROSSWORD) "Кроссворд" else "Сканворд", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text(puzzle.difficultyLabel(), color = Green, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    }
-                    Text("${puzzle.category} · ${position + 1} / ${puzzles.size}", color = Ink.copy(alpha = .55f), fontSize = 12.sp)
-                    Spacer(Modifier.height(20.dp))
-                    if (mode == GameMode.CROSSWORD) {
-                        CrosswordBoardView(crosswordLayout, crosswordLayout.words.filter { it.puzzle.solved }.map { it.puzzle.id }.toSet())
-                        Text("Слова пересекаются по общим буквам", color = Ink.copy(alpha = .55f), fontSize = 11.sp)
-                    } else {
-                        ScanwordBoardView(puzzle.clue, puzzle.answer, puzzle.solved)
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Text(puzzle.clue, color = Ink, fontSize = 16.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = answer,
-                        onValueChange = { answer = it.uppercase().take(20); message = " " },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Ваш ответ · ${puzzle.answer.length} букв") },
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = {
-                            val correct = PuzzleDatabase.normalize(answer) == puzzle.answer
-                            database.recordAttempt(puzzle.id, correct)
-                            message = if (correct) "Верно! Отличная работа ✨" else "Пока не совпало. Попробуйте ещё раз!"
-                            if (correct) refresh++
-                        },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                    ) { Text("Проверить ответ", fontWeight = FontWeight.Bold) }
-                    Text(message, color = if (message.startsWith("Верно")) Green else Ink.copy(alpha = .65f), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 9.dp))
-                    if (hintVisible) {
-                        Text(puzzle.hint, color = Purple, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            if (layout.words.isNotEmpty()) {
+                val cell = minOf(maxWidth / layout.cols, maxHeight / layout.rows, 34.dp)
+                Column(
+                    Modifier.width(cell * layout.cols),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    for (r in 0 until layout.rows) {
+                        Row {
+                            for (c in 0 until layout.cols) {
+                                val point = (layout.minRow + r) to (layout.minCol + c)
+                                val correctLetter = layout.letters[point]
+                                if (correctLetter == null) {
+                                    Box(Modifier.size(cell).background(Color(0xFF252D3B)))
+                                } else {
+                                    val memberships = layout.words.mapIndexedNotNull { index, word ->
+                                        val offset = if (word.horizontal) {
+                                            if (word.row == point.first && point.second in word.col until word.col + word.puzzle.answer.length) point.second - word.col else null
+                                        } else {
+                                            if (word.col == point.second && point.first in word.row until word.row + word.puzzle.answer.length) point.first - word.row else null
+                                        }
+                                        if (offset == null) null else index to offset
+                                    }
+                                    val selectedCell = memberships.any { it.first == selectedIndex }
+                                    val isSolved = memberships.any { layout.words[it.first].puzzle.solved }
+                                    val isCursor = selectedCell && memberships.any { it.first == selectedIndex && it.second == cursorIndex }
+                                    val typed = entered[point]
+                                    val shown = if (isSolved) correctLetter else typed
+                                    val bg = when {
+                                        isCursor -> Selected
+                                        isSolved -> Solved
+                                        selectedCell -> SelectedWord
+                                        else -> Color.White
+                                    }
+                                    Box(
+                                        Modifier.size(cell)
+                                            .padding(0.5.dp)
+                                            .background(bg)
+                                            .border(0.7.dp, CellBorder)
+                                            .clickable {
+                                                val current = memberships.firstOrNull { it.first == selectedIndex }
+                                                val chosen = if (current != null) current else memberships.first()
+                                                selectedIndex = chosen.first
+                                                cursorIndex = chosen.second
+                                                hintVisible = false
+                                                message = "Введите буквы выбранного слова"
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(shown?.toString() ?: "", color = Ink, fontSize = (cell.value * .48f).coerceIn(9f, 17f).sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+            } else {
+                Text("Не удалось построить сетку кроссворда", color = Ink)
             }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = { database.markHintUsed(puzzle.id); hintVisible = true },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)
-                ) { Text("Подсказка") }
-                OutlinedButton(
-                    onClick = {
-                        position = (position + 1) % puzzles.size
-                        answer = ""; message = "Новое задание — попробуйте решить!"; hintVisible = false
-                    },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)
-                ) { Text("Следующее") }
-            }
-        } else {
-            Text("В этом разделе пока нет заданий.", color = Ink, textAlign = TextAlign.Center)
         }
 
-        Spacer(Modifier.weight(1f))
-        Text("Ваш прогресс сохраняется на устройстве", color = Ink.copy(alpha = .5f), fontSize = 12.sp, textAlign = TextAlign.Center)
+        if (selected != null) {
+            Column(
+                Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 9.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (selected.horizontal) "ПО ГОРИЗОНТАЛИ" else "ПО ВЕРТИКАЛИ", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${selected.puzzle.answer.length} букв", color = Ink.copy(alpha = .55f), fontSize = 10.sp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(selected.puzzle.clue, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
+                if (hintVisible) {
+                    Text(selected.puzzle.hint, color = Accent, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                Text(message, color = if (message.startsWith("Верно")) Color(0xFF258455) else Ink.copy(alpha = .55f), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+
+        Spacer(Modifier.height(7.dp))
+        RussianKeyboard(
+            onLetter = { letter ->
+                if (selected != null && !selected.puzzle.solved) {
+                    val row = selected.row + if (selected.horizontal) 0 else cursorIndex
+                    val col = selected.col + if (selected.horizontal) cursorIndex else 0
+                    entered[row to col] = letter
+                    val answer = selected.puzzle.answer.mapIndexed { index, _ ->
+                        val rr = selected.row + if (selected.horizontal) 0 else index
+                        val cc = selected.col + if (selected.horizontal) index else 0
+                        entered[rr to cc] ?: layout.letters[rr to cc]!!.takeIf {
+                            layout.words.any { w -> w.puzzle.solved && (if (w.horizontal) w.row == rr && cc in w.col until w.col + w.puzzle.answer.length else w.col == cc && rr in w.row until w.row + w.puzzle.answer.length) }
+                        }
+                    }
+                    if (answer.all { it != null }) {
+                        val typedAnswer = answer.joinToString("") { it.toString() }
+                        if (typedAnswer == selected.puzzle.answer) {
+                            database.recordAttempt(selected.puzzle.id, true)
+                            message = "Верно! Слово открыто."
+                            refresh++
+                        } else {
+                            message = "Проверьте буквы и попробуйте ещё."
+                            cursorIndex = (cursorIndex + 1).coerceAtMost(selected.puzzle.answer.length - 1)
+                        }
+                    } else {
+                        cursorIndex = (cursorIndex + 1).coerceAtMost(selected.puzzle.answer.length - 1)
+                        message = "Буква добавлена"
+                    }
+                }
+            },
+            onDelete = {
+                if (selected != null && !selected.puzzle.solved) {
+                    val idx = cursorIndex.coerceAtLeast(0)
+                    val row = selected.row + if (selected.horizontal) 0 else idx
+                    val col = selected.col + if (selected.horizontal) idx else 0
+                    entered.remove(row to col)
+                    cursorIndex = (idx - 1).coerceAtLeast(0)
+                    message = "Буква удалена"
+                }
+            }
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { if (selected != null) { database.markHintUsed(selected.puzzle.id); hintVisible = !hintVisible } },
+                modifier = Modifier.weight(1f).height(42.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE5EBF7), contentColor = Accent)
+            ) { Text("Подсказка", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            Button(
+                onClick = {
+                    if (puzzles.isNotEmpty()) {
+                        position = (safePosition + 1) % puzzles.size
+                        hintVisible = false
+                        message = "Коснитесь клетки, чтобы выбрать слово"
+                    }
+                },
+                modifier = Modifier.weight(1f).height(42.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent)
+            ) { Text("Следующий", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
     }
 }
 
@@ -195,75 +258,31 @@ private fun Puzzle.difficultyLabel(): String = when (difficulty) {
 }
 
 @Composable
-private fun ModeButton(title: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier.background(if (selected) Color.White else Color.Transparent, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(title, color = if (selected) Purple else Ink.copy(alpha = .65f), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun CrosswordBoardView(layout: CrosswordLayout, solvedIds: Set<Int>) {
-    if (layout.words.isEmpty()) return
-    val visible = mutableSetOf<Pair<Int, Int>>()
-    layout.words.filter { it.puzzle.id in solvedIds }.forEach { word ->
-        word.puzzle.answer.forEachIndexed { index, _ ->
-            visible += (word.row + if (word.horizontal) 0 else index) to
-                (word.col + if (word.horizontal) index else 0)
-        }
-    }
-    Column(
-        modifier = Modifier.fillMaxWidth().background(Color(0xFFF3F1F9), RoundedCornerShape(12.dp)).padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        for (row in layout.minRow..(layout.minRow + layout.rows - 1)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                for (col in layout.minCol..(layout.minCol + layout.cols - 1)) {
-                    val key = row to col
-                    val letter = layout.letters[key]
+private fun RussianKeyboard(onLetter: (Char) -> Unit, onDelete: () -> Unit) {
+    val rows = listOf("ЙЦУКЕНГШЩЗХЪ", "ФЫВАПРОЛДЖЭ", "ЯЧСМИТЬБЮ")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                row.forEach { letter ->
                     Box(
-                        modifier = Modifier.size(15.dp)
-                            .background(if (letter == null) Color.Transparent else Color.White, RoundedCornerShape(2.dp))
-                            .then(if (letter != null) Modifier.border(0.7.dp, Color(0xFFBDB6D4), RoundedCornerShape(2.dp)) else Modifier),
+                        Modifier.weight(1f).height(39.dp)
+                            .background(KeyboardKey, RoundedCornerShape(7.dp))
+                            .border(1.dp, Color(0xFFDCE1EA), RoundedCornerShape(7.dp))
+                            .clickable { onLetter(letter) },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (letter != null && key in visible) {
-                            Text(letter.toString(), color = Ink, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text(letter.toString(), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
-    }
-    Text("${layout.words.size} пересекающихся слов в сетке", color = Green, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
-}
-
-@Composable
-private fun ScanwordBoardView(clue: String, answer: String, solved: Boolean) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            .background(Color(0xFFF3F1F9), RoundedCornerShape(12.dp)).padding(7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(width = 126.dp, height = 48.dp)
-                .background(Lilac, RoundedCornerShape(6.dp)).padding(5.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("➜  $clue", color = Purple, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, textAlign = TextAlign.Center)
-        }
-        answer.forEachIndexed { index, letter ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Box(
-                modifier = Modifier.size(22.dp).background(Color.White, RoundedCornerShape(3.dp))
-                    .border(1.dp, Color(0xFFD8D3E8), RoundedCornerShape(3.dp)),
+                Modifier.width(86.dp).height(34.dp)
+                    .background(Color(0xFFE4E8EF), RoundedCornerShape(7.dp))
+                    .clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center
-            ) {
-                if (solved) Text(letter.toString(), color = Ink, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            }
+            ) { Text("⌫ Удалить", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }
