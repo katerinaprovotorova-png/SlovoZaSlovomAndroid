@@ -148,8 +148,8 @@ private fun CrosswordGame(database: PuzzleDatabase) {
                                             .background(bg)
                                             .border(0.7.dp, CellBorder)
                                             .clickable {
-                                                val current = memberships.firstOrNull { it.first == selectedIndex }
-                                                val chosen = if (current != null) current else memberships.first()
+                                                val current = memberships.firstOrNull { it.first == selectedIndex && !layout.words[it.first].puzzle.solved }
+                                                val chosen = current ?: memberships.firstOrNull { !layout.words[it.first].puzzle.solved } ?: memberships.first()
                                                 selectedIndex = chosen.first
                                                 cursorIndex = chosen.second
                                                 hintVisible = false
