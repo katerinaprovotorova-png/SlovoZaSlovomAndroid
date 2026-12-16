@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize(), color = Paper) {
-                    CrosswordGame(database)
+                    ReferenceCrosswordGame(database)
                 }
             }
         }
