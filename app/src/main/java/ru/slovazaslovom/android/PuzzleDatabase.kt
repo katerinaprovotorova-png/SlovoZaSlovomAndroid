@@ -72,18 +72,35 @@ class PuzzleDatabase(context: Context) :
     }
 
     fun recordAttempt(id: Int, correct: Boolean) {
-        writableDatabase.execSQL("""INSERT INTO progress(puzzle_id,solved,attempts,updated_at)
-            VALUES(?,?,1,?) ON CONFLICT(puzzle_id) DO UPDATE SET
-            solved=MAX(progress.solved,excluded.solved),
-            attempts=progress.attempts+1, updated_at=excluded.updated_at""",
-            arrayOf(id, if (correct) 1 else 0, System.currentTimeMillis()))
+        val db = writableDatabase
+        val now = System.currentTimeMillis()
+        val changed = db.update("progress", ContentValues().apply {
+            if (correct) put("solved", 1)
+            put("attempts", getAttempts(db, id) + 1)
+            put("updated_at", now)
+        }, "puzzle_id=?", arrayOf(id.toString()))
+        if (changed == 0) {
+            db.insertOrThrow("progress", null, ContentValues().apply {
+                put("puzzle_id", id); put("solved", if (correct) 1 else 0)
+                put("attempts", 1); put("updated_at", now)
+            })
+        }
     }
 
+    private fun getAttempts(db: SQLiteDatabase, id: Int): Int =
+        db.rawQuery("SELECT attempts FROM progress WHERE puzzle_id=?", arrayOf(id.toString())).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+
     fun markHintUsed(id: Int) {
-        writableDatabase.execSQL("""INSERT INTO progress(puzzle_id,hint_used,updated_at)
-            VALUES(?,1,?) ON CONFLICT(puzzle_id) DO UPDATE SET
-            hint_used=1, updated_at=excluded.updated_at""",
-            arrayOf(id, System.currentTimeMillis()))
+        val db = writableDatabase
+        val changed = db.update("progress", ContentValues().apply {
+            put("hint_used", 1); put("updated_at", System.currentTimeMillis())
+        }, "puzzle_id=?", arrayOf(id.toString()))
+        if (changed == 0) db.insertOrThrow("progress", null, ContentValues().apply {
+            put("puzzle_id", id); put("hint_used", 1)
+            put("updated_at", System.currentTimeMillis())
+        })
     }
 
     fun solvedCount(): Int = scalar("SELECT COUNT(*) FROM progress WHERE solved=1")
