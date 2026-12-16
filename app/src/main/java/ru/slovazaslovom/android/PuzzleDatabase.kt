@@ -14,7 +14,7 @@ data class Puzzle(
 )
 
 class PuzzleDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "slovo_za_slovom.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "slovo_za_slovom.db", null, 2) {
 
     private val appContext = context.applicationContext
 
@@ -33,7 +33,8 @@ class PuzzleDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Add versioned migrations here; never drop player progress.
+        // Insert newly shipped content without deleting existing puzzles or player progress.
+        if (oldVersion < 2) seed(db)
     }
 
     private fun seed(db: SQLiteDatabase) {
