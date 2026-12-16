@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -78,9 +80,11 @@ private fun WordGameApp(database: PuzzleDatabase) {
     val puzzle = puzzles.getOrNull(position.coerceIn(0, (puzzles.size - 1).coerceAtLeast(0)))
     val solved = database.solvedCount()
     val total = database.totalCount()
+    val categoryWords = remember(puzzles, puzzle?.category) { puzzles.filter { it.category == puzzle?.category } }
+    val crosswordLayout = remember(categoryWords, refresh) { CrosswordGenerator.generate(categoryWords) }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -127,9 +131,10 @@ private fun WordGameApp(database: PuzzleDatabase) {
                     Text("${puzzle.category} · ${position + 1} / ${puzzles.size}", color = Ink.copy(alpha = .55f), fontSize = 12.sp)
                     Spacer(Modifier.height(20.dp))
                     if (mode == GameMode.CROSSWORD) {
-                        CrosswordAnswerSlots(puzzle.answer.length)
+                        CrosswordBoardView(crosswordLayout, crosswordLayout.words.filter { it.puzzle.solved }.map { it.puzzle.id }.toSet())
+                        Text("Слова пересекаются по общим буквам", color = Ink.copy(alpha = .55f), fontSize = 11.sp)
                     } else {
-                        ScanwordClueCard(puzzle.clue)
+                        ScanwordAnswerGrid(puzzle.answer.length)
                     }
                     Spacer(Modifier.height(18.dp))
                     Text(puzzle.clue, color = Ink, fontSize = 16.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
@@ -201,24 +206,53 @@ private fun ModeButton(title: String, selected: Boolean, modifier: Modifier = Mo
 }
 
 @Composable
-private fun CrosswordAnswerSlots(length: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(length.coerceAtMost(12)) {
-            Box(
-                modifier = Modifier.weight(1f).aspectRatio(1f).background(Color.White, RoundedCornerShape(5.dp))
-                    .border(1.dp, Color(0xFFD8D3E8), RoundedCornerShape(5.dp)),
-                contentAlignment = Alignment.Center
-            ) { Text(" ", color = Ink) }
+private fun CrosswordBoardView(layout: CrosswordLayout, solvedIds: Set<Int>) {
+    if (layout.words.isEmpty()) return
+    val visible = mutableSetOf<Pair<Int, Int>>()
+    layout.words.filter { it.puzzle.id in solvedIds }.forEach { word ->
+        word.puzzle.answer.forEachIndexed { index, _ ->
+            visible += (word.row + if (word.horizontal) 0 else index) to
+                (word.col + if (word.horizontal) index else 0)
         }
     }
+    Column(
+        modifier = Modifier.fillMaxWidth().background(Color(0xFFF3F1F9), RoundedCornerShape(12.dp)).padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        for (row in layout.minRow..(layout.minRow + layout.rows - 1)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                for (col in layout.minCol..(layout.minCol + layout.cols - 1)) {
+                    val key = row to col
+                    val letter = layout.letters[key]
+                    Box(
+                        modifier = Modifier.size(15.dp)
+                            .background(if (letter == null) Color.Transparent else Color.White, RoundedCornerShape(2.dp))
+                            .then(if (letter != null) Modifier.border(0.7.dp, Color(0xFFBDB6D4), RoundedCornerShape(2.dp)) else Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (letter != null && key in visible) {
+                            Text(letter.toString(), color = Ink, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Text("${layout.words.size} пересекающихся слов в сетке", color = Green, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
 }
 
 @Composable
-private fun ScanwordClueCard(clue: String) {
-    Box(
-        modifier = Modifier.fillMaxWidth().background(Lilac, RoundedCornerShape(12.dp)).padding(18.dp),
-        contentAlignment = Alignment.Center
+private fun ScanwordAnswerGrid(length: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().background(Lilac, RoundedCornerShape(12.dp)).padding(10.dp),
+        horizontalArrangement = Arrangement.Center
     ) {
-        Text("➜  $clue", color = Purple, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        repeat(length.coerceAtMost(12)) {
+            Box(
+                modifier = Modifier.size(25.dp).padding(1.dp).background(Color.White, RoundedCornerShape(3.dp))
+                    .border(1.dp, Color(0xFFD8D3E8), RoundedCornerShape(3.dp)),
+                contentAlignment = Alignment.Center
+            ) { Text(" ", color = Ink) }
+        }
     }
 }
