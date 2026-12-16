@@ -2,7 +2,7 @@ name: Android Release
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, feature/reference-crossword-game ]
   pull_request:
   workflow_dispatch:
 
